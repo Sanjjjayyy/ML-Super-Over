@@ -5,6 +5,7 @@
 > **Reproduce file 9:** put the competition CSVs in `data/`, then
 > `python scripts/make_file9.py --flags "--eb2" --out outputs/final_submission.csv --runs-dir runs_repro`
 > It trains the 3 LightGBM seeds (`scripts/run_exp_fx.py --final --eb --eb2 --cap-mirror`, deterministic) and blends them with the saved NN2 test/val probabilities in `kaggle/nn2_ens_*.npy`. Those NN2 probabilities are produced by `notebooks/kaggle/repro_final_d3eb_nn2.ipynb` (Kaggle T4, pinned versions in `requirements.txt`).
+> **Also included: file 12** (`outputs/file12_nnunk_trans.csv`, public 0.4381): file 9 plus a fixed NN for unseen players (trained UNK embedding + entity dropout + debut flags) and density-matched transductive bowler/batter rates from the test rows' `this_over` tokens. Validation vs file 9: +0.0010 (2025) / +0.0055 (2024). Reproduced exactly (0 / 30,000 mismatches, run twice) by `notebooks/kaggle/repro_file12_nnunk_trans.ipynb` on a Kaggle T4.
 > Previous best (file 7, public 0.4382) is kept as `outputs/file7_d3eb_nn2.csv`.
 
 | Model | 2025 val | 2024 val | public |
@@ -14,6 +15,7 @@
 | blend2 (LGB + NN2) | 0.4259 | 0.4192 | 0.4323 |
 | file 7: d3_eb + NN2 | 0.4305 | 0.4255 | 0.4382 |
 | **file 9: d3_eb + eb2 prior + NN2** | **+0.0039 vs file 7** | **+0.0049** | **0.4387** |
+| file 12: file 9 + UNK NN + thinned transductive | +0.0010 vs file 9 | +0.0055 | 0.4381 |
 
 ---|---|---|
 | v1 LightGBM | ~0.408 | | 0.4254 |
