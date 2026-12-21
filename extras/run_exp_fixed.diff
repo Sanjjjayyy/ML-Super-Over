@@ -1,0 +1,189 @@
+--- run_exp_pc.py	2026-12-21 01:18:33.088104776 +0000
++++ fixed/run_exp_fixed.py	2026-12-21 03:08:09.421083020 +0000
+@@ -1,5 +1,22 @@
+ """ML Super Over experiment harness (PLAN.md E0). One command = one logged experiment.
+ 
++FIXED COPY (21 Dec 2026, Bugs 1/6/7; original scripts/run_exp.py untouched):
++Usage-pool captain features, exactly: a player WITH fit-season history (in that
++role: batter for cap_bat_*, bowler for cap_bowl_*) gets captain means from
++fit-season rows ONLY; a player WITHOUT fit-season history gets captain means
++from ONLY the one-ball-per-match rows of the new season (validation season for
++validation, test.csv for the final model). This removes the old pool-proportion
++mismatch (Bug 1: ~0.6% test-like rows in the validation pool vs ~10.5% in the
++final pool) by construction: known players never see new-season rows, cold
++players see only new-season one-per-match rows, in both contexts.
++Lockbox matches are excluded from the validation pool (Bug 6). Pool sample
++seed = 1 (--cap-pool-seed); mock-test sample seed = 2 (--mock-seed), one ball
++per non-lockbox validation match, row-disjoint from the pool sample (Bug 7).
++Lockbox probabilities are NOT predicted/saved unless --lockbox-predict is
++passed explicitly (final confirmation phase only). Submission labels use
++multipliers rounded to 3 dp, identical to the notebook/solution protocol.
++eb.py is unchanged.
++
+ Validation: fit 2022-24 -> score 2025. Honest score = multipliers tuned on half the 2025 matches, scored on the
+ other half, both ways, averaged. Cold subset = 2025 balls whose batter or bowler never appeared in 2022-24.
+ 
+@@ -48,6 +65,13 @@
+ ap.add_argument('--max-rows', type=int, default=0, help='dry run: keep ~N train rows (whole matches, every season) and N test rows')
+ ap.add_argument('--fold', type=int, default=2025, choices=[2024, 2025],
+                 help='2025: fit 2022-24, validate on 2025 minus lockbox; 2024: fit 2022-23, validate 2024 (second fold)')
++ap.add_argument('--cap-pool-seed', type=int, default=1,
++                help='seed for the one-ball-per-match new-season captain pool sample (cold players only)')
++ap.add_argument('--mock-seed', type=int, default=2,
++                help='seed for the mock-test sample; must differ from --cap-pool-seed, rows disjoint from pool sample')
++ap.add_argument('--lockbox-file', default='lockbox_matches.txt')
++ap.add_argument('--lockbox-predict', action='store_true',
++                help='explicitly predict+save lockbox probabilities (final confirmation only; default: never)')
+ A = ap.parse_args()
+ 
+ L = ['dot', 'single', 'double', 'four', 'six', 'wicket', 'extra']; IDX = {c: i for i, c in enumerate(L)}
+@@ -56,6 +80,7 @@
+ CACHE = os.path.join(A.runs, '_cache'); os.makedirs(CACHE, exist_ok=True)
+ 
+ tr = pd.read_csv(f'{A.data}/train.csv'); te = pd.read_csv(f'{A.data}/test.csv')
++LOCK = set(open(A.lockbox_file).read().split()) if os.path.exists(A.lockbox_file) else set()
+ pl = pd.read_csv(f'{A.data}/players.csv').set_index('player_id'); ve = pd.read_csv(f'{A.data}/venues.csv').set_index('venue_id')
+ if A.max_rows:   # dry run only: a few whole matches per season, no feature cache reuse
+     keep = tr.groupby('season').match_id.apply(lambda m: list(dict.fromkeys(m))[:2]).explode()   # 2 matches x 4 seasons
+@@ -77,6 +102,20 @@
+     return dd.groupby('match_id').sample(1, random_state=seed)
+ 
+ 
++def mock_sample(d, exclude_ids, seed=2):
++    """One ball per match (test_like, given seed), row-disjoint from exclude_ids
++    (the captain pool sample, Bug 7): overlapping matches are resampled from
++    their remaining balls with the same seed."""
++    one = test_like(d, seed=seed)
++    bad = one[one.id.isin(exclude_ids)]
++    if len(bad):
++        cand = d[(d.match_id.isin(bad.match_id)) & (~d.id.isin(exclude_ids))]
++        repl = cand.groupby('match_id').sample(1, random_state=seed)
++        one = pd.concat([one[~one.id.isin(exclude_ids)], repl])
++    assert not one.id.isin(exclude_ids).any() and one.match_id.is_unique
++    return one
++
++
+ def pace_spin(s):
+     s = str(s)
+     return 'spin' if 'spin' in s else ('none' if s in ('none', 'nan') else 'pace')
+@@ -134,7 +173,7 @@
+ 
+ 
+ # ---- D1: label-free captain's-view player features (features only, never labels)
+-def captain_tables(pool):
++def _captain_agg(pool):
+     p = pool.copy()
+     p['rrr'] = np.where(p.innings == 2, (p.target - p.score) * 6 / p.balls_remaining.clip(lower=1), np.nan)
+     fp = pd.get_dummies(p.field_plan, prefix='fp').astype(float)
+@@ -150,6 +189,22 @@
+     return bat, bowl
+ 
+ 
++def captain_tables(fit_pool, new_pool):
++    """Usage pool (Bug 1 fix): per role, players with fit-season history use
++    fit-season rows ONLY; players without fit-season history use ONLY the
++    one-ball-per-match new-season rows. No mixing, no pool weights."""
++    bat_f, bowl_f = _captain_agg(fit_pool)
++    bat_n, bowl_n = _captain_agg(new_pool)
++    def merge(fit_tab, new_tab):
++        cols = list(dict.fromkeys(list(fit_tab.columns) + list(new_tab.columns)))
++        cold = new_tab[~new_tab.index.isin(fit_tab.index)]
++        out = pd.concat([fit_tab.reindex(columns=cols), cold.reindex(columns=cols)])
++        fp = [c for c in cols if '_fp_' in c]   # absent field_plan in a source pool = share 0, not NaN
++        if fp: out[fp] = out[fp].fillna(0.0)
++        return out
++    return merge(bat_f, bat_n), merge(bowl_f, bowl_n)
++
++
+ def add_state(X, d):
+     """E3g: over-state flags."""
+     X = X.copy(); toks = d.this_over.fillna('').str.split()
+@@ -381,7 +436,8 @@
+ if A.trend: fkey['trend'] = 1
+ if A.spec: fkey['spec'] = 1
+ if A.eb: fkey['eb'] = A.eb_m
+-if A.cap_mirror: A.captain = True; fkey['cap'] = 'mirror'
++if A.cap_mirror: A.captain = True; fkey['cap'] = f'usage1_seed{A.cap_pool_seed}'
++elif A.captain: fkey['cap'] = f'usage1_seed{A.cap_pool_seed}'
+ if A.resid or A.resid_only: fkey['resid'] = 'only' if A.resid_only else 'add'
+ fhash = hashlib.md5(json.dumps(fkey, sort_keys=True).encode()).hexdigest()[:10]
+ CATS_USE = [c for c in CATS if not (A.no_ns and c.startswith('ns_'))]
+@@ -437,15 +493,19 @@
+         NS = [c for c in X_all.columns if c.startswith('ns_') or c.startswith('non_striker')]
+         X_all, X_te = X_all.drop(columns=NS), X_te.drop(columns=NS)
+     if A.captain:
+-        # validation: 2022-25 rows (labels unused); final: train + test rows (labels unused)
+-        # fold 2024: pool = 2022-24 rows only (mirrors fit + validation seasons)
+-        if A.cap_mirror and not final:
+-            vs = tr[tr.season == A.fold]
+-            one = vs.groupby('match_id').sample(1, random_state=0) if A.w_match else test_like(vs)   # like test
+-            pool = pd.concat([tr[tr.season < A.fold], one])
++        # Usage pool (labels unused): fit-season rows for players with fit history;
++        # one-ball-per-match new-season rows ONLY for cold players.
++        # Validation: fit = seasons < fold, new = fold season minus lockbox (Bug 6),
++        # sampled one ball per match with --cap-pool-seed. Final: fit = all train
++        # seasons, new = test.csv (already one ball per match, all rows).
++        if final:
++            fit_pool, new_pool = tr, te
+         else:
+-            pool = pd.concat([tr, te]) if final else tr[tr.season <= A.fold]
+-        bat, bowl = captain_tables(pool)
++            vs = tr[(tr.season == A.fold) & (~tr.match_id.isin(LOCK))]
++            new_pool = (vs.groupby('match_id').sample(1, random_state=A.cap_pool_seed)
++                        if A.w_match else test_like(vs, seed=A.cap_pool_seed))
++            fit_pool = tr[tr.season < A.fold]
++        bat, bowl = captain_tables(fit_pool, new_pool)
+         if A.cap_mirror: bat, bowl = bat.drop(columns='cap_bat_n'), bowl.drop(columns='cap_bowl_n')
+         X_all, X_te = add_captain(X_all, tr, bat, bowl), add_captain(X_te, te, bat, bowl)
+     if A.state: X_all, X_te = add_state(X_all, tr), add_state(X_te, te)
+@@ -479,7 +539,7 @@
+ 
+ 
+ # ---------------- validation: fit seasons < fold -> fold season, lockbox matches held out (2025 only)
+-LOCK = set(open('lockbox_matches.txt').read().split())
++# LOCK loaded at startup (also used to exclude lockbox matches from the captain pool).
+ fit, vseason = (tr.season < A.fold).values, (tr.season == A.fold).values
+ lock = vseason & tr.match_id.isin(LOCK).values; val = vseason & ~lock
+ Xf, Xv_all = build(False)           # Xv_all = every row of the fold season, in tr order
+@@ -529,18 +589,25 @@
+ print('per-class F1:', {k: round(v, 3) for k, v in res['per_class'].items()})
+ print('top gain:', ', '.join(imp.sort_values(ascending=False).index[:20]))
+ np.save(f'{OUT}/val_probs.npy', Pv); np.save(f'{OUT}/val_rows.npy', np.flatnonzero(val))
+-if len(Xl):  # lockbox: predicted and saved, never scored here
++np.save(f'{OUT}/val_ids.npy', tr.id.values[val].astype(str))
++if len(Xl) and A.lockbox_predict:  # only in the final confirmation phase, never scored here
+     np.save(f'{OUT}/lock_probs.npy', pred(Xl)); np.save(f'{OUT}/lock_rows.npy', np.flatnonzero(lock))
++    np.save(f'{OUT}/lock_ids.npy', tr.id.values[lock].astype(str))
+ 
+ # ---------------- mock test (E8): built exactly like the final pipeline, one fold earlier.
+-# Train on 2022-24 for best_iter*1.1 trees (no early stopping); predict one random ball per 2025 match (the same balls
+-# that --cap-mirror puts in its captain pool), i.e. a test-shaped set. Labels unused here; lockbox matches included.
++# Train on 2022-24 for best_iter*1.1 trees (no early stopping); predict one random ball per
++# non-lockbox 2025 match, sampled with --mock-seed (default 2) and row-disjoint from the
++# captain pool sample (--cap-pool-seed, default 1) -- Bug 7 fix. Labels unused here.
+ if A.final or A.mock:
+     assert A.fold == 2025
+-    one = test_like(tr[vseason])   # random innings, then random ball (as test.csv)
++    vs = tr[vseason & ~lock]
++    pool_one = (vs.groupby('match_id').sample(1, random_state=A.cap_pool_seed)
++                if A.w_match else test_like(vs, seed=A.cap_pool_seed))
++    one = mock_sample(vs, set(pool_one.id), seed=A.mock_seed)
+     pm, _, _ = fit_model(Xf, tr.y[fit].values, sample_w(tr[fit]), int(best_iter * 1.1))
+     np.save(f'{OUT}/mock_probs.npy', pm(Xv_all.loc[one.index])); np.save(f'{OUT}/mock_rows.npy', one.index.values)
+-    print(f'[{A.exp_id}] mock test: {len(one)} balls predicted', flush=True)
++    np.save(f'{OUT}/mock_ids.npy', one.id.values.astype(str)); np.save(f'{OUT}/pool_ids.npy', pool_one.id.values.astype(str))
++    print(f'[{A.exp_id}] mock test: {len(one)} balls predicted (seed {A.mock_seed}, disjoint from pool seed {A.cap_pool_seed})', flush=True)
+ 
+ # ---------------- final: retrain on 2022-25
+ if A.final:
+@@ -548,8 +615,8 @@
+     Xa, Xt = build(True)
+     n_iter = int(best_iter * 1.1)
+     pf, _, _ = fit_model(Xa, tr.y.values, sample_w(tr), n_iter)
+-    Pt = pf(Xt); np.save(f'{OUT}/test_probs.npy', Pt)
+-    sub = pd.DataFrame({'id': te.id, 'label': [L[i] for i in (Pt * mult).argmax(1)]})
++    Pt = pf(Xt); np.save(f'{OUT}/test_probs.npy', Pt); np.save(f'{OUT}/test_ids.npy', te.id.values.astype(str))
++    sub = pd.DataFrame({'id': te.id, 'label': [L[i] for i in (Pt * np.round(mult, 3)).argmax(1)]})  # 3dp, as notebook/solution
+     assert len(sub) == len(te) and sub.label.isin(L).all()
+     sub.to_csv(f'{OUT}/submission.csv', index=False)
+     res['test_mix'] = sub.label.value_counts(normalize=True).round(3).to_dict()

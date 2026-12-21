@@ -1,0 +1,23 @@
+{
+  "best_iteration": 100,
+  "multipliers": [
+    1.1535,
+    0.8747,
+    1.1535,
+    1.0519,
+    0.7274,
+    0.8747,
+    0.9592
+  ],
+  "val_macro_f1_tuned": 0.419,
+  "val_macro_f1_argmax": 0.4137,
+  "per_class_f1": {
+    "dot": 0.5785,
+    "single": 0.4901,
+    "double": 0.2331,
+    "four": 0.4087,
+    "six": 0.4799,
+    "wicket": 0.4754,
+    "extra": 0.2672
+  }
+}

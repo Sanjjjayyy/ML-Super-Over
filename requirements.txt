@@ -1,0 +1,14 @@
+# Pinned versions verified on the Kaggle kernel (Tesla T4, python 3.13.16)
+# that produced the NN/blend probs and the exact-repro notebook.
+# torch==2.11.0+cu130 is a CUDA 13.0 build: it is NOT on plain PyPI under
+# that exact version string. Install it from the PyTorch cu130 index, e.g.
+#   pip install torch==2.11.0+cu130 --index-url https://download.pytorch.org/whl/cu130
+# On a machine without a matching CUDA/driver setup, use the closest
+# available torch 2.11.0 build instead; NN determinism was verified on the
+# Kaggle T4 with the cu130 build, so re-verify label agreement after any
+# substitution. The other pins install from PyPI as written.
+lightgbm==4.6.0
+numpy==2.1.3
+pandas==2.3.3
+scikit-learn==1.6.1
+torch==2.11.0+cu130

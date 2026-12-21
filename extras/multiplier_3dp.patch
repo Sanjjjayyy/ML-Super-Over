@@ -1,0 +1,26 @@
+--- a/src/pipeline.py	2026-12-21 02:45:01.462923281 +0000
++++ b/src/pipeline.py	2026-12-21 02:45:01.488330698 +0000
+@@ -43,7 +43,9 @@
+     wf, wv = cw[yf] * train.w[fit].values, cw[yv] * train.w[val].values
+     model = _train(Xf, yf, wf, C.MAX_ROUNDS, C.SEEDS[0], valid=(Xv, yv, wv))
+     Pv = model.predict(Xv, num_iteration=model.best_iteration)
+-    mult, score = tune_multipliers(Pv, yv, train.w[val].values)
++    mult, _ = tune_multipliers(Pv, yv, train.w[val].values)
++    mult = np.round(mult, 3)  # 3dp everywhere: identical to notebook blend protocol
++    score = macro_f1(yv, (Pv * mult).argmax(1), train.w[val].values)[0]
+     result = dict(best_iteration=int(model.best_iteration), multipliers=mult.round(4).tolist(),
+                   val_macro_f1_tuned=round(float(score), 4),
+                   val_macro_f1_argmax=round(float(macro_f1(yv, Pv.argmax(1), train.w[val].values)[0]), 4),
+--- a/pipeline_blend_patch.py	2026-12-21 02:45:01.465251501 +0000
++++ b/pipeline_blend_patch.py	2026-12-21 02:45:01.488406051 +0000
+@@ -46,7 +46,9 @@
+ 
+     yv, wv = splits["val"]["y"], splits["val"]["w"]
+     blend_val = BLEND_LGB_WEIGHT * lgb_val + (1 - BLEND_LGB_WEIGHT) * nn_val
+-    mult, score = tune_multipliers(blend_val, yv, wv)
++    mult, _ = tune_multipliers(blend_val, yv, wv)
++    mult = np.round(mult, 3)  # 3dp everywhere: identical to notebook blend protocol
++    score = macro_f1(yv, (blend_val * mult).argmax(1), wv)[0]
+     lgb_mult = np.array(result["multipliers"])
+     gain, ci, wins = paired_bootstrap(
+         yv, (lgb_val * lgb_mult).argmax(1), (blend_val * mult).argmax(1),
