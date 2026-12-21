@@ -61,10 +61,4 @@ notebooks/02_reproduce_submission.ipynb runs the pipeline end to end
 ```
 
 ## Results (2025 validation, lockbox excluded, innings-weighted macro-F1)
-| Model | 2025 fold | 2024 fold | Lockbox (25% of 2025) |
-|---|---|---|---|
-| Organisers' starter notebook | 0.326 | - | - |
-| LightGBM only | 0.4190 | - | 0.4237 |
-| **blend2: 0.5 LightGBM + 0.5 NN2, 3-dp multipliers (final)** | **0.4259** | **0.4192** | **0.4285** |
-
 Only the provided competition data is used.
