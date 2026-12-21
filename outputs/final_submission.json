@@ -1,0 +1,39 @@
+{
+ "flags": "--eb2",
+ "runs": [
+  "f9_eb2_fin_s1",
+  "f9_eb2_fin_s2",
+  "f9_eb2_fin_s3"
+ ],
+ "mult_3dp": [
+  0.875,
+  0.959,
+  1.153,
+  0.959,
+  0.798,
+  0.663,
+  1.052
+ ],
+ "test_mix": {
+  "dot": 28.56,
+  "single": 25.55,
+  "double": 7.25,
+  "four": 11.89,
+  "six": 11.62,
+  "wicket": 10.36,
+  "extra": 4.77
+ },
+ "mock_true_mix": {
+  "dot": 31.32,
+  "single": 26.68,
+  "double": 5.34,
+  "four": 11.83,
+  "six": 11.37,
+  "wicket": 8.7,
+  "extra": 4.76
+ },
+ "gap_mean_abs": 1.11,
+ "gap_max": 2.76,
+ "mix_ok": true,
+ "mock_n": 862
+}

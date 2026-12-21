@@ -1,12 +1,21 @@
 # ML Super Over: solution
 
-> **FINAL SUBMISSION = `outputs/final_submission.csv`** (d3_eb LightGBM + NN, 0.5/0.5 blend, 3-dp multipliers).
-> It is reproduced exactly (0 / 30,000 mismatches, run twice) by `notebooks/kaggle/repro_final_d3eb_nn2.ipynb` on a Kaggle T4 with the versions pinned in `requirements.txt`.
-> `python -m src.pipeline` reproduces the earlier **blend2** file (`outputs/blend2_lgb_nn2.csv`); `notebooks/kaggle/repro_blend2.ipynb` reproduces it too.
-> Competition data is not included: put `train.csv, test.csv, players.csv, venues.csv, teams.csv` in `data/`.
+> **FINAL SUBMISSION = `outputs/final_submission.csv`** (file 9, public 0.4387): d3_eb LightGBM with the **eb2 cold-start prior** (player priors learned from `players.csv` career stats, so debutants are no longer treated as average players), 3 seeds, blended 0.5/0.5 with the NN2 ensemble, per-class multipliers (3 dp, `outputs/final_submission.json`).
+>
+> **Reproduce file 9:** put the competition CSVs in `data/`, then
+> `python scripts/make_file9.py --flags "--eb2" --out outputs/final_submission.csv --runs-dir runs_repro`
+> It trains the 3 LightGBM seeds (`scripts/run_exp_fx.py --final --eb --eb2 --cap-mirror`, deterministic) and blends them with the saved NN2 test/val probabilities in `kaggle/nn2_ens_*.npy`. Those NN2 probabilities are produced by `notebooks/kaggle/repro_final_d3eb_nn2.ipynb` (Kaggle T4, pinned versions in `requirements.txt`).
+> Previous best (file 7, public 0.4382) is kept as `outputs/file7_d3eb_nn2.csv`.
 
 | Model | 2025 val | 2024 val | public |
 |---|---|---|---|
+| v1 LightGBM | ~0.408 | | 0.4254 |
+| baseline, innings weights | 0.4190 | | 0.4305 |
+| blend2 (LGB + NN2) | 0.4259 | 0.4192 | 0.4323 |
+| file 7: d3_eb + NN2 | 0.4305 | 0.4255 | 0.4382 |
+| **file 9: d3_eb + eb2 prior + NN2** | **+0.0039 vs file 7** | **+0.0049** | **0.4387** |
+
+---|---|---|
 | v1 LightGBM | ~0.408 | | 0.4254 |
 | baseline, innings weights | 0.4190 | | 0.4305 |
 | blend2 (LGB + NN2) | 0.4259 | 0.4192 | 0.4323 |

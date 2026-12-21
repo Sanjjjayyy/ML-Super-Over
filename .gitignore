@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .DS_Store
+!kaggle/nn2_ens_*.npy
